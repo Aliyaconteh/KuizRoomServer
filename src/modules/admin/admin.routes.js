@@ -13,6 +13,10 @@ router.use((req, res, next) => {
 });
 
 router.get("/users", (req, res) => AdminController.listUsers(req, res));
+router.post("/users", (req, res) => AdminController.addUser(req, res));
+router.patch("/users/:id/suspension", (req, res) => AdminController.setUserSuspended(req, res));
+router.delete("/users/:id", (req, res) => AdminController.deleteUser(req, res));
+router.get("/quizzes", (req, res) => AdminController.listQuizzes(req, res));
 router.post("/researchers", (req, res) => AdminController.addResearcher(req, res));
 router.delete("/researchers/:id", (req, res) => AdminController.removeResearcher(req, res));
 

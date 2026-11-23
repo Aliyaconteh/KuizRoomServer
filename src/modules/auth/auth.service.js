@@ -128,6 +128,12 @@ class AuthService {
       throw new Error("Invalid email or password");
     }
 
+    if (user.is_suspended) {
+      const error = new Error("This account has been suspended. Contact the administrator for help.");
+      error.code = "ACCOUNT_SUSPENDED";
+      throw error;
+    }
+
     // Verify password
     const isValidPassword = await bcrypt.compare(password, user.password_hash);
 
@@ -173,7 +179,7 @@ class AuthService {
     const googleUsername = this.getOAuthUsername(googleUser);
     const { data: existingUser, error: userError } = await supabaseAdmin
       .from("users")
-      .select("id, email, username, role, password_hash")
+      .select("id, email, username, role, password_hash, is_suspended")
       .eq("email", email)
       .maybeSingle();
 
@@ -184,6 +190,12 @@ class AuthService {
     let user = existingUser;
 
     if (user) {
+      if (user.is_suspended) {
+        const error = new Error("This account has been suspended. Contact the administrator for help.");
+        error.code = "ACCOUNT_SUSPENDED";
+        throw error;
+      }
+
       const { data: updatedUser, error: updateError } = await supabaseAdmin
         .from("users")
         .update({
@@ -193,7 +205,7 @@ class AuthService {
           email_verification_expires_at: null
         })
         .eq("id", user.id)
-        .select("id, email, username, role, password_hash")
+        .select("id, email, username, role, password_hash, is_suspended")
         .single();
 
       if (updateError) {
@@ -212,10 +224,11 @@ class AuthService {
             email,
             username: googleUsername,
             role: "host",
-            email_verified: true
+            email_verified: true,
+            is_suspended: false
           }
         ])
-        .select("id, email, username, role, password_hash")
+        .select("id, email, username, role, password_hash, is_suspended")
         .single();
 
       if (createError) {
@@ -381,11 +394,16 @@ class AuthService {
       const decoded = jwt.verify(token, JWT_SECRET);
       const { data: user, error } = await supabaseAdmin
         .from("users")
-        .select("id, email, username, role, password_hash")
+        .select("id, email, username, role, password_hash, is_suspended")
         .eq("id", decoded.userId)
         .single();
 
       if (error || !user) throw new Error("User not found");
+      if (user.is_suspended) {
+        const suspensionError = new Error("Account suspended");
+        suspensionError.code = "ACCOUNT_SUSPENDED";
+        throw suspensionError;
+      }
       const { password_hash: passwordHash, ...safeUser } = user;
       return {
         ...safeUser,
@@ -393,6 +411,7 @@ class AuthService {
         has_password: Boolean(passwordHash)
       };
     } catch (err) {
+      if (err.code === "ACCOUNT_SUSPENDED") throw err;
       throw new Error("Invalid or expired token");
     }
   }

@@ -6,6 +6,7 @@ create table if not exists users (
   email_verified boolean not null default false,
   email_verification_token_hash text,
   email_verification_expires_at timestamp with time zone,
+  is_suspended boolean not null default false,
   role text check (role in ('host', 'player', 'researcher', 'super_admin')) default 'host',
   created_at timestamp default now()
 );
@@ -20,7 +21,8 @@ alter table users
 alter table users
   add column if not exists email_verified boolean,
   add column if not exists email_verification_token_hash text,
-  add column if not exists email_verification_expires_at timestamp with time zone;
+  add column if not exists email_verification_expires_at timestamp with time zone,
+  add column if not exists is_suspended boolean not null default false;
 
 update users set email_verified = true where email_verified is null;
 
@@ -53,8 +55,29 @@ create table if not exists quizzes (
   title text not null,
   description text,
   created_by uuid references users(id),
+  created_by_name text,
   created_at timestamp default now()
 );
+alter table quizzes
+  add column if not exists created_by_name text;
+
+update quizzes
+set created_by_name = users.username
+from users
+where quizzes.created_by = users.id
+  and quizzes.created_by_name is null;
+
+alter table quizzes
+  drop constraint if exists quizzes_created_by_fkey;
+alter table quizzes
+  add constraint quizzes_created_by_fkey
+  foreign key (created_by) references users(id) on delete set null;
+
+alter table rooms
+  drop constraint if exists rooms_host_id_fkey;
+alter table rooms
+  add constraint rooms_host_id_fkey
+  foreign key (host_id) references users(id) on delete set null;
 alter table rooms
 add column if not exists quiz_id uuid references quizzes(id) on delete set null;
 create table if not exists questions (
@@ -129,5 +152,14 @@ create table if not exists synchronization_logs (
   created_at timestamp default now()
 );
 
-create or replace view sync_logs as select * from synchronization_logs;
-create or replace view quiz_rooms as select * from rooms;
+do $$
+begin
+  if to_regclass('public.sync_logs') is null then
+    execute 'create view public.sync_logs as select * from public.synchronization_logs';
+  end if;
+
+  if to_regclass('public.quiz_rooms') is null then
+    execute 'create view public.quiz_rooms as select * from public.rooms';
+  end if;
+end
+$$;

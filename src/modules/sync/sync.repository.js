@@ -1,11 +1,15 @@
 const { supabaseAdmin } = require("../../config/supabase.config");
 const RoomRepository = require("../rooms/room.repository");
 
+function canViewAllLogs(user) {
+  return ["researcher", "super_admin"].includes(user?.role);
+}
+
 class SyncRepository {
   async getLogs(roomCode, limit = 100, user) {
     const room = await RoomRepository.getRoomByCode(roomCode);
     if (!room) throw new Error("Room not found");
-    if (user?.role !== "researcher" && room.host_id !== user?.id) {
+    if (!canViewAllLogs(user) && room.host_id !== user?.id) {
       throw new Error("You do not have access to this room's analysis");
     }
 
@@ -53,7 +57,7 @@ class SyncRepository {
         .order("id", { ascending: false })
         .range(start, start + pageSize - 1);
 
-      if (user?.role !== "researcher") {
+      if (!canViewAllLogs(user)) {
         query = query.eq("rooms.host_id", user.id);
       }
 

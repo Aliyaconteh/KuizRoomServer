@@ -16,7 +16,8 @@ class QuizController {
       const quiz = await QuizService.createQuiz({
         title,
         description,
-        created_by: hostId
+        created_by: hostId,
+        created_by_name: req.user?.username
       });
 
       return res.status(201).json({

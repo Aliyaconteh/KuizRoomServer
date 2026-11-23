@@ -64,7 +64,7 @@ class SyncEngine {
     const isCorrect = question.correct_answer === answer;
     const serverScore = isCorrect ? 10 : 0;
 
-    const { error: logError } = await supabaseAdmin.from("sync_logs").insert([{
+    const { error: logError } = await supabaseAdmin.from("synchronization_logs").insert([{
       room_id: room.id,
       player_id: player.id,
       user_id: null,

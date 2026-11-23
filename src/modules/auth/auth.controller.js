@@ -68,17 +68,20 @@ class AuthController {
     } catch (err) {
       console.error("[AUTH_LOGIN] [ERROR]", err.message);
       const isEmailUnverified = err.code === "EMAIL_NOT_VERIFIED";
+      const isSuspended = err.code === "ACCOUNT_SUSPENDED";
       const isAuthError = isEmailUnverified || err.message.includes("Invalid email or password");
       const isValidation = err.code === "VALIDATION_ERROR";
-      return res.status(isEmailUnverified ? 403 : isAuthError ? 401 : isValidation ? 400 : 500).json({
+      return res.status(isEmailUnverified || isSuspended ? 403 : isAuthError ? 401 : isValidation ? 400 : 500).json({
         success: false,
-        errorType: isEmailUnverified ? "EMAIL_NOT_VERIFIED" : isAuthError ? "AUTH_ERROR" : isValidation ? "VALIDATION_ERROR" : "SERVER_ERROR",
+        errorType: isEmailUnverified ? "EMAIL_NOT_VERIFIED" : isSuspended ? "ACCOUNT_SUSPENDED" : isAuthError ? "AUTH_ERROR" : isValidation ? "VALIDATION_ERROR" : "SERVER_ERROR",
         source: "Auth Service",
-        message: isEmailUnverified || isAuthError || isValidation
+        message: isEmailUnverified || isSuspended || isAuthError || isValidation
           ? err.message
           : "Unable to sign in. Please try again later.",
         hint: isEmailUnverified
           ? "Open the verification link sent to your email, or request a new link."
+          : isSuspended
+            ? "Contact the administrator if you believe this is a mistake."
           : isAuthError
             ? "Please check your email and password and try again."
             : isValidation
