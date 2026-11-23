@@ -26,8 +26,9 @@ class AuthService {
 
   getEffectiveRole(user) {
     if (user?.email?.trim().toLowerCase() === RESEARCHER_EMAIL) {
-      return "researcher";
+      return "super_admin";
     }
+    if (user?.role === "super_admin") return "host";
     return user?.role || "host";
   }
 
@@ -148,7 +149,8 @@ class AuthService {
         id: user.id,
         email: user.email,
         username: user.username,
-        role: this.getEffectiveRole(user)
+        role: this.getEffectiveRole(user),
+        has_password: Boolean(user.password_hash)
       },
       token,
       message: "Login successful"
@@ -171,7 +173,7 @@ class AuthService {
     const googleUsername = this.getOAuthUsername(googleUser);
     const { data: existingUser, error: userError } = await supabaseAdmin
       .from("users")
-      .select("id, email, username, role")
+      .select("id, email, username, role, password_hash")
       .eq("email", email)
       .maybeSingle();
 
@@ -191,7 +193,7 @@ class AuthService {
           email_verification_expires_at: null
         })
         .eq("id", user.id)
-        .select("id, email, username, role")
+        .select("id, email, username, role, password_hash")
         .single();
 
       if (updateError) {
@@ -213,7 +215,7 @@ class AuthService {
             email_verified: true
           }
         ])
-        .select("id, email, username, role")
+        .select("id, email, username, role, password_hash")
         .single();
 
       if (createError) {
@@ -230,7 +232,8 @@ class AuthService {
         id: user.id,
         email: user.email,
         username: user.username,
-        role: this.getEffectiveRole(user)
+        role: this.getEffectiveRole(user),
+        has_password: Boolean(user.password_hash)
       },
       token,
       message: "Google sign-in successful"
@@ -328,8 +331,8 @@ class AuthService {
   }
 
   async changePassword(userId, currentPassword, newPassword) {
-    if (!currentPassword || !newPassword) {
-      throw new Error("Current and new password are required");
+    if (!newPassword) {
+      throw new Error("A new password is required");
     }
 
     if (typeof newPassword !== "string" || newPassword.length < 8 || Buffer.byteLength(newPassword, "utf8") > 72) {
@@ -346,10 +349,15 @@ class AuthService {
       throw new Error("User not found");
     }
 
-    const isCurrentPasswordValid = await bcrypt.compare(currentPassword, user.password_hash);
+    if (user.password_hash) {
+      if (!currentPassword) {
+        throw new Error("Current password is required");
+      }
 
-    if (!isCurrentPasswordValid) {
-      throw new Error("Current password is incorrect");
+      const isCurrentPasswordValid = await bcrypt.compare(currentPassword, user.password_hash);
+      if (!isCurrentPasswordValid) {
+        throw new Error("Current password is incorrect");
+      }
     }
 
     const hashedPassword = await bcrypt.hash(newPassword, 10);
@@ -373,12 +381,17 @@ class AuthService {
       const decoded = jwt.verify(token, JWT_SECRET);
       const { data: user, error } = await supabaseAdmin
         .from("users")
-        .select("id, email, username, role")
+        .select("id, email, username, role, password_hash")
         .eq("id", decoded.userId)
         .single();
 
       if (error || !user) throw new Error("User not found");
-      return { ...user, role: this.getEffectiveRole(user) };
+      const { password_hash: passwordHash, ...safeUser } = user;
+      return {
+        ...safeUser,
+        role: this.getEffectiveRole(user),
+        has_password: Boolean(passwordHash)
+      };
     } catch (err) {
       throw new Error("Invalid or expired token");
     }

@@ -13,55 +13,57 @@ class QuizService {
     });
   }
 
-  async updateQuiz(id, updates, hostId) {
+  async updateQuiz(id, updates, user) {
     if (!id) throw new Error("Quiz ID is required");
-    await this.ensureQuizOwner(id, hostId);
+    await this.ensureQuizOwner(id, user);
     return await QuizRepository.updateQuiz(id, updates);
   }
 
-  async deleteQuiz(id, hostId) {
+  async deleteQuiz(id, user) {
     if (!id) throw new Error("Quiz ID is required");
-    await this.ensureQuizOwner(id, hostId);
+    await this.ensureQuizOwner(id, user);
     return await QuizRepository.deleteQuiz(id);
   }
 
-  async addQuestion(question, hostId) {
-    await this.ensureQuizOwner(question.quiz_id, hostId);
+  async addQuestion(question, user) {
+    await this.ensureQuizOwner(question.quiz_id, user);
     const sanitizedQuestion = this.sanitizeQuestion(question);
     this.validateQuestion(sanitizedQuestion);
     return await QuizRepository.addQuestion(sanitizedQuestion);
   }
 
-  async updateQuestion(id, updates, hostId) {
+  async updateQuestion(id, updates, user) {
     if (!id) throw new Error("Question ID is required");
     const question = await QuizRepository.getQuestionById(id);
     if (!question) throw new Error("Question not found");
-    await this.ensureQuizOwner(question.quiz_id, hostId);
+    await this.ensureQuizOwner(question.quiz_id, user);
     return await QuizRepository.updateQuestion(id, updates);
   }
 
-  async deleteQuestion(id, hostId) {
+  async deleteQuestion(id, user) {
     if (!id) throw new Error("Question ID is required");
     const question = await QuizRepository.getQuestionById(id);
     if (!question) throw new Error("Question not found");
-    await this.ensureQuizOwner(question.quiz_id, hostId);
+    await this.ensureQuizOwner(question.quiz_id, user);
     return await QuizRepository.deleteQuestion(id);
   }
 
-  async getQuiz(id, hostId) {
-    await this.ensureQuizOwner(id, hostId);
+  async getQuiz(id, user) {
+    await this.ensureQuizOwner(id, user);
     return await QuizRepository.getQuizWithQuestions(id);
   }
 
-  async getAllQuizzes(hostId) {
-    return await QuizRepository.getAllByOwner(hostId);
+  async getAllQuizzes(user) {
+    return user?.role === "super_admin"
+      ? await QuizRepository.getAll()
+      : await QuizRepository.getAllByOwner(user?.id);
   }
 
-  async ensureQuizOwner(quizId, hostId) {
-    if (!hostId) throw new Error("Host authorization required");
+  async ensureQuizOwner(quizId, user) {
+    if (!user?.id) throw new Error("Host authorization required");
     const quiz = await QuizRepository.getQuizById(quizId);
     if (!quiz) throw new Error("Quiz not found");
-    if (quiz.created_by !== hostId) {
+    if (user.role !== "super_admin" && quiz.created_by !== user.id) {
       throw new Error("You do not have permission to access this quiz");
     }
     return quiz;

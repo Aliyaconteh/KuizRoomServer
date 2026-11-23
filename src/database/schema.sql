@@ -6,9 +6,16 @@ create table if not exists users (
   email_verified boolean not null default false,
   email_verification_token_hash text,
   email_verification_expires_at timestamp with time zone,
-  role text check (role in ('host', 'player')) default 'host',
+  role text check (role in ('host', 'player', 'researcher', 'super_admin')) default 'host',
   created_at timestamp default now()
 );
+
+alter table users
+  drop constraint if exists users_role_check;
+
+alter table users
+  add constraint users_role_check
+  check (role in ('host', 'player', 'researcher', 'super_admin'));
 
 alter table users
   add column if not exists email_verified boolean,

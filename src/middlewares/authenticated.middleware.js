@@ -9,7 +9,7 @@ const authenticatedMiddleware = async (req, res, next) => {
     }
 
     const user = await AuthService.getUser(token);
-    if (!user || !["host", "researcher"].includes(user.role)) {
+    if (!user || !["host", "researcher", "super_admin"].includes(user.role)) {
       return res.status(403).json({ success: false, message: "Analysis access required" });
     }
 

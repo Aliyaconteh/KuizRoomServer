@@ -145,6 +145,26 @@ class QuizRepository {
       question_count: quiz.questions ? quiz.questions.length : 0
     }));
   }
+
+  async getAll() {
+    const { data, error } = await supabaseAdmin
+      .from("quizzes")
+      .select(`
+        id,
+        title,
+        description,
+        created_by,
+        created_at,
+        questions(id)
+      `)
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+    return data.map((quiz) => ({
+      ...quiz,
+      question_count: quiz.questions ? quiz.questions.length : 0
+    }));
+  }
 }
 
 module.exports = new QuizRepository();

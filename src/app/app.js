@@ -10,6 +10,7 @@ const aiRoutes = require("../modules/ai/ai.routes");
 const roomRoutes = require("../modules/rooms/room.routes");
 const leaderboardRoutes = require("../modules/leaderboard/leaderboard.routes");
 const syncRoutes = require("../modules/sync/sync.routes");
+const adminRoutes = require("../modules/admin/admin.routes");
 
 const app = express();
 
@@ -59,6 +60,7 @@ app.use("/api/ai", aiRoutes);
 app.use("/api/rooms", roomRoutes);
 app.use("/api/leaderboard", leaderboardRoutes);
 app.use("/api/sync", syncRoutes);
+app.use("/api/admin", adminRoutes);
 
 // Health check route
 app.get("/health", (req, res) => {

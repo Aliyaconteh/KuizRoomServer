@@ -192,7 +192,7 @@ class AuthController {
 
       const { supabaseAdmin } = require("../../config/supabase.config");
 
-      if (req.user?.role === "researcher") {
+      if (["researcher", "super_admin"].includes(req.user?.role)) {
         const [
           { count: gamesPlayed, error: gamesError },
           { count: quizzesCreated, error: quizzesError }
