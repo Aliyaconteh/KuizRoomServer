@@ -21,7 +21,12 @@ const authMiddleware = async (req, res, next) => {
     req.user = user;
     next();
   } catch (err) {
-    res.status(401).json({ message: err.message || "Unauthorized" });
+    const suspended = err.code === "ACCOUNT_SUSPENDED";
+    res.status(suspended ? 403 : 401).json({
+      success: false,
+      ...(suspended ? { errorType: "ACCOUNT_SUSPENDED" } : {}),
+      message: err.message || "Unauthorized"
+    });
   }
 };
 

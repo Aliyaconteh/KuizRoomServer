@@ -25,6 +25,7 @@ const io = new Server(server, {
   pingTimeout: 60000,
   maxHttpBufferSize: 64 * 1024,
 });
+app.set("io", io);
 
 // Socket.IO middleware for authentication and metrics
 io.use(async (socket, next) => {
@@ -51,10 +52,23 @@ io.use(async (socket, next) => {
 
   try {
     const decoded = AuthService.verifyToken(token);
-    socket.user = decoded;
+    const authenticatedUser = await AuthService.getUser(token);
+    socket.user = {
+      ...decoded,
+      userId: authenticatedUser.id,
+      role: authenticatedUser.role
+    };
     socket.isAuthenticated = true;
     socket.metadata.userId = decoded.userId;
   } catch (error) {
+    if (error.code === "ACCOUNT_SUSPENDED") {
+      const connectionError = new Error(error.message);
+      connectionError.data = {
+        errorType: "ACCOUNT_SUSPENDED",
+        message: error.message
+      };
+      return next(connectionError);
+    }
     socket.isAuthenticated = false;
     console.error("Auth error:", error.message);
   }

@@ -38,7 +38,29 @@ class QuizService {
     const question = await QuizRepository.getQuestionById(id);
     if (!question) throw new Error("Question not found");
     await this.ensureQuizOwner(question.quiz_id, user);
-    return await QuizRepository.updateQuestion(id, updates);
+
+    if (!updates || typeof updates !== "object" || Array.isArray(updates)) {
+      throw new Error("Question updates must be an object");
+    }
+
+    const editableFields = ["question", "options", "correct_answer", "time_limit"];
+    const providedFields = editableFields.filter((field) =>
+      Object.prototype.hasOwnProperty.call(updates, field)
+    );
+    if (providedFields.length === 0) {
+      throw new Error("No editable question fields provided");
+    }
+
+    const editableUpdates = Object.fromEntries(
+      providedFields.map((field) => [field, updates[field]])
+    );
+    const sanitizedQuestion = this.sanitizeQuestion({ ...question, ...editableUpdates });
+    this.validateQuestion(sanitizedQuestion);
+    const sanitizedUpdates = Object.fromEntries(
+      providedFields.map((field) => [field, sanitizedQuestion[field]])
+    );
+
+    return await QuizRepository.updateQuestion(id, sanitizedUpdates);
   }
 
   async deleteQuestion(id, user) {

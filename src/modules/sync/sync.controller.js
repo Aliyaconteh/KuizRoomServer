@@ -1,5 +1,11 @@
 const SyncRepository = require("./sync.repository");
 
+function escapeCsvCell(value) {
+  const text = String(value ?? "");
+  const safeText = /^[\u0000-\u0020\uFEFF]*[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safeText.replace(/"/g, '""')}"`;
+}
+
 class SyncController {
   async getLogs(req, res) {
     try {
@@ -74,7 +80,7 @@ class SyncController {
           log.reconciliation_required ? "TRUE" : "FALSE",
           log.created_at || ""
         ];
-        csvRows.push(row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(","));
+        csvRows.push(row.map(escapeCsvCell).join(","));
       });
 
       const csvContent = csvRows.join("\n");

@@ -32,7 +32,7 @@ router.post("/create", authMiddleware, async (req, res) => {
       delayMs,
       roomName,
       username
-    });
+    }, req.user);
 
     res.json({
       success: true,

@@ -6,6 +6,7 @@ const { sendVerificationEmail } = require("../../utils/email");
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const RESEARCHER_EMAIL = "officialkuizroom@gmail.com";
+const ACCOUNT_SUSPENDED_MESSAGE = `This account has been suspended. Contact ${RESEARCHER_EMAIL} for assistance.`;
 const VERIFICATION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
 function validationError(message) {
@@ -129,7 +130,7 @@ class AuthService {
     }
 
     if (user.is_suspended) {
-      const error = new Error("This account has been suspended. Contact the administrator for help.");
+      const error = new Error(ACCOUNT_SUSPENDED_MESSAGE);
       error.code = "ACCOUNT_SUSPENDED";
       throw error;
     }
@@ -191,7 +192,7 @@ class AuthService {
 
     if (user) {
       if (user.is_suspended) {
-        const error = new Error("This account has been suspended. Contact the administrator for help.");
+        const error = new Error(ACCOUNT_SUSPENDED_MESSAGE);
         error.code = "ACCOUNT_SUSPENDED";
         throw error;
       }
@@ -400,7 +401,7 @@ class AuthService {
 
       if (error || !user) throw new Error("User not found");
       if (user.is_suspended) {
-        const suspensionError = new Error("Account suspended");
+        const suspensionError = new Error(ACCOUNT_SUSPENDED_MESSAGE);
         suspensionError.code = "ACCOUNT_SUSPENDED";
         throw suspensionError;
       }

@@ -4,12 +4,18 @@ const RoomUtils = require("./room.utils");
 const { ROOM_STATUS } = require("./room.constants");
 const { supabaseAdmin } = require("../../config/supabase.config");
 const AuthService = require("../auth/auth.service");
+const QuizService = require("../quizzes/quiz.service");
 
 class RoomService {
 
   // CREATE ROOM
-  async createRoom(hostId, quizId, options = {}) {
+  async createRoom(hostId, quizId, options = {}, creator = null) {
     if (!hostId) throw new Error("Host ID is required");
+
+    if (!creator?.id || String(creator.id) !== String(hostId)) {
+      throw new Error("Only the authenticated room creator can create the room");
+    }
+    await QuizService.ensureQuizOwner(quizId, creator);
 
     const username = options.username || options.roomName || "Host";
     await this.ensureHostUser(hostId, username);

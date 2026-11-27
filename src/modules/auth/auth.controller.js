@@ -145,11 +145,12 @@ class AuthController {
       });
     } catch (err) {
       console.error("[GOOGLE_AUTH] [ERROR]", err.message);
-      return res.status(401).json({
+      const suspended = err.code === "ACCOUNT_SUSPENDED";
+      return res.status(suspended ? 403 : 401).json({
         success: false,
-        errorType: "AUTH_ERROR",
+        errorType: suspended ? "ACCOUNT_SUSPENDED" : "AUTH_ERROR",
         source: "Google Auth Service",
-        message: "Google sign-in failed. Please try again."
+        message: suspended ? err.message : "Google sign-in failed. Please try again."
       });
     }
   }

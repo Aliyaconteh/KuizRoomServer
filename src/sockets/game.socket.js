@@ -453,7 +453,7 @@ class GameSocketHandler {
     }
   }
 
-  async handleQuizCompletion(roomCode) {
+  async handleQuizCompletion(roomCode, completion = {}) {
     try {
       const roomState = this.rooms.get(roomCode);
       if (!roomState) return;
@@ -465,10 +465,11 @@ class GameSocketHandler {
       }
       roomState.status = "finished";
 
-      await supabaseAdmin
+      const { error: roomUpdateError } = await supabaseAdmin
         .from("rooms")
         .update({ status: "finished" })
         .eq("id", roomState.id);
+      if (roomUpdateError) throw roomUpdateError;
 
       const { data: leaderboardData, error } = await supabaseAdmin
         .from("room_players")
@@ -487,7 +488,7 @@ class GameSocketHandler {
       }));
 
       if (leaderboard.length) {
-        await supabaseAdmin
+        const { error: resultsError } = await supabaseAdmin
           .from("session_results")
           .insert(leaderboard.map((player) => ({
             room_id: roomState.id,
@@ -496,18 +497,45 @@ class GameSocketHandler {
             score: player.score,
             rank: player.rank
           })));
+        if (resultsError) throw resultsError;
       }
+
+      const { error: sessionError } = await supabaseAdmin
+        .from("game_sessions")
+        .update({ status: "ended", ended_at: new Date().toISOString() })
+        .eq("room_id", roomState.id)
+        .eq("status", "running");
+      if (sessionError) throw sessionError;
 
       this.io.to(roomCode).emit("game:finished", {
         roomCode,
         scores: leaderboard,
-        leaderboard
+        leaderboard,
+        hostId: roomState.hostId,
+        ...(completion.terminatedByAdmin ? {
+          terminatedByAdmin: true,
+          terminationReason: completion.terminationReason
+        } : {})
       });
 
       this.rooms.delete(roomCode);
+      return true;
     } catch (err) {
       console.error("Error completing quiz:", err);
+      return false;
     }
+  }
+
+  hasActiveGame(roomCode) {
+    return this.rooms.has(roomCode);
+  }
+
+  async terminateRoom(roomCode, terminationReason) {
+    if (!this.rooms.has(roomCode)) return false;
+    return this.handleQuizCompletion(roomCode, {
+      terminatedByAdmin: true,
+      terminationReason
+    });
   }
 
   async handleQuizEnd(socket, { roomCode }) {

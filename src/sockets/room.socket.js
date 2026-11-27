@@ -30,7 +30,11 @@ module.exports = (io, socket) => {
   // 🎯 CREATE ROOM EVENT
   socket.on("create-room", async ({ hostId, quizId, syncMode, delayLevel, delayMs }, callback = () => {}) => {
     try {
-      if (!socket.user?.userId || String(socket.user.userId) !== String(hostId)) {
+      if (
+        !socket.user?.userId ||
+        !["host", "super_admin"].includes(socket.user.role) ||
+        String(socket.user.userId) !== String(hostId)
+      ) {
         throw new Error("Only an authenticated room creator can create the room");
       }
 
@@ -38,6 +42,9 @@ module.exports = (io, socket) => {
         syncMode,
         delayLevel,
         delayMs
+      }, {
+        id: socket.user.userId,
+        role: socket.user.role
       });
 
       socket.join(room.room_code);

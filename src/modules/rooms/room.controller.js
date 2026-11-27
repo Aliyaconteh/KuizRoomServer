@@ -4,9 +4,17 @@ class RoomController {
 
   async createRoom(req, res) {
     try {
-      const hostId = req.body.hostId;
+      const hostId = req.user?.id;
+      const { quizId } = req.body;
 
-      const room = await RoomService.createRoom(hostId);
+      if (!hostId || !quizId) {
+        return res.status(400).json({
+          success: false,
+          message: "Authenticated host and quizId are required"
+        });
+      }
+
+      const room = await RoomService.createRoom(hostId, quizId, {}, req.user);
 
       res.json({
         success: true,
