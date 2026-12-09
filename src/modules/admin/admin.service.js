@@ -163,7 +163,7 @@ class AdminService {
     const { data: rooms, error } = await supabaseAdmin
       .from("rooms")
       .select("id, room_code, room_name, host_id, status, sync_mode, delay_ms, created_at")
-      .eq("status", "active")
+      .in("status", ["waiting", "active"])
       .order("created_at", { ascending: false })
       .limit(500);
 
@@ -259,8 +259,28 @@ class AdminService {
 
     if (roomError) throw roomError;
     if (!room) throw requestError("Room not found", 404);
+    if (room.status === "waiting") {
+      const { data: closedRoom, error: closeError } = await supabaseAdmin
+        .from("rooms")
+        .update({ status: "finished" })
+        .eq("id", room.id)
+        .eq("status", "waiting")
+        .select("id, room_code, room_name, status")
+        .maybeSingle();
+
+      if (closeError) throw closeError;
+      if (!closedRoom) throw requestError("The room is no longer waiting", 409);
+
+      io?.to(normalizedCode).emit("room:closed", {
+        roomCode: normalizedCode,
+        roomName: room.room_name,
+        reason: "This room was closed by an administrator because it was not started."
+      });
+      return closedRoom;
+    }
+
     if (room.status !== "active") {
-      throw requestError("Only an active room can be terminated", 409);
+      throw requestError("Only a waiting or active room can be stopped", 409);
     }
 
     const gameHandler = io?.gameHandler;

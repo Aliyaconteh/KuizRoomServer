@@ -145,7 +145,23 @@ class RoomService {
   async getRoomsByHost(hostId) {
     if (!hostId) throw new Error("Host authentication required");
     const rooms = await RoomRepository.getRoomsByHost(hostId);
-    return rooms;
+    if (!rooms.length) return [];
+
+    const { data: players, error } = await supabaseAdmin
+      .from("room_players")
+      .select("room_id")
+      .in("room_id", rooms.map((room) => room.id));
+
+    if (error) throw error;
+    const playerCounts = new Map();
+    for (const player of players || []) {
+      playerCounts.set(player.room_id, (playerCounts.get(player.room_id) || 0) + 1);
+    }
+
+    return rooms.map((room) => ({
+      ...room,
+      player_count: playerCounts.get(room.id) || 0
+    }));
   }
 
   // 🧾 GET ROOM DATA

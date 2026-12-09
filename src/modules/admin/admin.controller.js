@@ -11,13 +11,13 @@ class AdminController {
     }
   }
 
-  async listActiveRooms(req, res) {
+  async listOpenRooms(req, res) {
     try {
       const rooms = await AdminService.listActiveRooms();
       return res.json({ success: true, data: rooms });
     } catch (error) {
-      console.error("[ADMIN_ACTIVE_ROOMS] Failed to load active rooms:", error);
-      return res.status(500).json({ success: false, message: "Unable to load active rooms" });
+      console.error("[ADMIN_OPEN_ROOMS] Failed to load waiting and active rooms:", error);
+      return res.status(500).json({ success: false, message: "Unable to load waiting and active rooms" });
     }
   }
 

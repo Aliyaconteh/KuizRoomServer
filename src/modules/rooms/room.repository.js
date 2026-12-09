@@ -34,6 +34,7 @@ class RoomRepository {
       .from("rooms")
       .select("*")
       .eq("host_id", hostId)
+      .in("status", ["waiting", "active"])
       .order("created_at", { ascending: false });
 
     if (error) throw error;
