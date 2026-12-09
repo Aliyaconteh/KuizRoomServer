@@ -303,6 +303,8 @@ class GameSocketHandler {
       const pointsAwarded = this.computeScore(isCorrect, responseTime, this.getQuestionTimeLimit(question));
       const serverScore = Number(player.score || 0) + pointsAwarded;
       const predictedScore = Number(clientPredictedScore || 0);
+      const reconciliationRequired = String(roomState.syncMode || "").toLowerCase().includes("optimistic")
+        && predictedScore !== serverScore;
 
       const { error: answerError } = await supabaseAdmin
         .from("answers")
@@ -353,7 +355,7 @@ class GameSocketHandler {
           latency: Math.max(0, serverTimestamp - submittedAt),
           predicted_score: predictedScore,
           server_score: serverScore,
-          reconciliation_required: predictedScore > 0 && predictedScore !== serverScore,
+          reconciliation_required: reconciliationRequired,
           score_difference: predictedScore - serverScore
         }]);
 
@@ -373,13 +375,13 @@ class GameSocketHandler {
         score: serverScore,
         serverScore,
         predictedScore,
-        reconciliationRequired: predictedScore > 0 && predictedScore !== serverScore,
+        reconciliationRequired,
         scoreDifference: predictedScore - serverScore,
         timestamp: serverTimestamp,
         model: roomState.syncMode
       });
 
-      if (predictedScore > 0 && predictedScore !== serverScore) {
+      if (reconciliationRequired) {
         socket.emit("score_reconciled", {
           playerId: player.id,
           username: player.username,

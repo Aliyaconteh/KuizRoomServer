@@ -216,6 +216,7 @@ class SyncRepository {
         optimisticConsistencyPct: item.optimisticConsistencyCount
           ? Math.round(((item.optimisticConsistencyCount - item.optimisticMismatches) / item.optimisticConsistencyCount) * 10000) / 100
           : null,
+        optimisticComparisonCount: item.optimisticConsistencyCount,
         serverReconciliations: item.serverReconciliations,
         optimisticReconciliations: item.optimisticReconciliations,
         sampleCount: item.totalDelayCount
