@@ -298,7 +298,9 @@ class GameSocketHandler {
 
       const serverTimestamp = Date.now();
       const submittedAt = Number(clientTimestamp || serverTimestamp);
-      const responseTime = Math.max(0, serverTimestamp - roomState.questionStartTime);
+      // Score from when the answer reached the server, before simulated network delay.
+      // The delay should affect confirmation latency, not retroactively penalize the answer.
+      const responseTime = Math.max(0, receivedAt - roomState.questionStartTime);
       const isCorrect = String(selectedAnswer).trim() === String(question.correct_answer).trim();
       const pointsAwarded = this.computeScore(isCorrect, responseTime, this.getQuestionTimeLimit(question));
       const serverScore = Number(player.score || 0) + pointsAwarded;

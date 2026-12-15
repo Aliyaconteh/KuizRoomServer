@@ -19,7 +19,7 @@ class SyncRepository {
     while (true) {
       let query = supabaseAdmin
         .from("synchronization_logs")
-        .select("id,sync_mode,event_type,delay_level,artificial_delay_ms,latency,predicted_score,server_score,reconciliation_required,score_difference,created_at")
+        .select("id,room_id,player_id,question_id,sync_mode,event_type,delay_level,artificial_delay_ms,latency,predicted_score,server_score,reconciliation_required,score_difference,created_at")
         .eq("room_id", room.id)
         .order("created_at", { ascending: false })
         .order("id", { ascending: false });
@@ -52,7 +52,7 @@ class SyncRepository {
     while (true) {
       let query = supabaseAdmin
         .from("synchronization_logs")
-        .select("id,sync_mode,event_type,delay_level,artificial_delay_ms,latency,predicted_score,server_score,reconciliation_required,score_difference,created_at,rooms!inner(room_code,room_name,host_id)")
+        .select("id,room_id,player_id,question_id,sync_mode,event_type,delay_level,artificial_delay_ms,latency,predicted_score,server_score,reconciliation_required,score_difference,created_at,rooms!inner(room_code,room_name,host_id)")
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
         .range(start, start + pageSize - 1);
@@ -80,19 +80,53 @@ class SyncRepository {
 
   async getSummary(roomCode, user) {
     const logs = await this.getLogs(roomCode, null, user);
-    return this.calculateSummaryStats(logs);
+    return this.calculateSummaryStats(await this.attachServerAnswerResults(logs));
   }
 
   async getOverview(user) {
     const logs = await this.getAllLogs(user);
-    return this.calculateSummaryStats(logs);
+    return this.calculateSummaryStats(await this.attachServerAnswerResults(logs));
+  }
+
+  async attachServerAnswerResults(logs) {
+    const roomIds = [...new Set(logs.map((row) => row.room_id).filter(Boolean))];
+    if (!roomIds.length) return logs;
+
+    const answerResults = new Map();
+    for (let roomStart = 0; roomStart < roomIds.length; roomStart += 100) {
+      const roomBatch = roomIds.slice(roomStart, roomStart + 100);
+      let start = 0;
+      while (true) {
+        const { data, error } = await supabaseAdmin
+          .from("answers")
+          .select("room_id,player_id,question_id,is_correct")
+          .in("room_id", roomBatch)
+          .range(start, start + 999);
+        if (error) throw error;
+
+        for (const answer of data || []) {
+          if (!answer.player_id || !answer.question_id) continue;
+          const key = `${answer.room_id}:${answer.player_id}:${answer.question_id}`;
+          answerResults.set(key, answer.is_correct == null ? null : Boolean(answer.is_correct));
+        }
+        if ((data || []).length < 1000) break;
+        start += 1000;
+      }
+    }
+
+    return logs.map((row) => {
+      if (!row.player_id || !row.question_id) return { ...row, answer_match: null };
+      const key = `${row.room_id}:${row.player_id}:${row.question_id}`;
+      return { ...row, answer_match: answerResults.get(key) ?? null };
+    });
   }
 
   calculateSummaryStats(logs) {
-    const isAnswerSubmission = (row) =>
-      row.event_type === "answer-submission" || row.event_type === "submit-answer";
-    const hasScoreComparison = (row) =>
-      isAnswerSubmission(row) && row.predicted_score != null && row.server_score != null;
+    const isAnswerSubmission = (row) => {
+      const eventType = String(row.event_type || "answer-submission").toLowerCase().replace(/_/g, "-");
+      return ["answer-submission", "submit-answer"].includes(eventType);
+    };
+    const hasAnswerComparison = (row) => isAnswerSubmission(row) && row.answer_match != null;
     const total = logs.length;
     if (total === 0) {
       return {
@@ -104,8 +138,8 @@ class SyncRepository {
         mismatchCount: 0,
         consistencyRatePct: null,
         byMode: {
-          server: { count: 0, averageLatencyMs: 0, reconciliations: 0, consistencyCount: 0, consistencyPct: null },
-          optimistic: { count: 0, averageLatencyMs: 0, reconciliations: 0, consistencyCount: 0, consistencyPct: null }
+          server: { count: 0, averageLatencyMs: 0, reconciliations: 0, consistencyCount: 0, consistentCount: 0, consistencyPct: null },
+          optimistic: { count: 0, averageLatencyMs: 0, reconciliations: 0, consistencyCount: 0, consistentCount: 0, consistencyPct: null }
         },
         byDelay: {
           "0ms": { serverLatency: null, optimisticLatency: null, consistencyPct: null, serverConsistencyPct: null, optimisticConsistencyPct: null, serverReconciliations: 0, optimisticReconciliations: 0, sampleCount: 0 },
@@ -120,12 +154,9 @@ class SyncRepository {
     const successfulSubmissions = logs.filter((row) => row.event_type === "answer-submission").length;
     const rejectedSubmissions = logs.filter((row) => String(row.event_type || "").startsWith("rejected-")).length;
     const optimisticComparisons = logs.filter((row) =>
-      (row.sync_mode || "").toLowerCase().includes("optimistic") &&
-      hasScoreComparison(row)
+      (row.sync_mode || "").toLowerCase().includes("optimistic") && hasAnswerComparison(row)
     );
-    const mismatchCount = optimisticComparisons.filter((row) =>
-      Number(row.predicted_score) !== Number(row.server_score)
-    ).length;
+    const mismatchCount = optimisticComparisons.filter((row) => !row.answer_match).length;
     const reconciliationCount = optimisticComparisons.filter((row) => row.reconciliation_required).length;
     const consistencyRatePct = optimisticComparisons.length
       ? Math.round(((optimisticComparisons.length - mismatchCount) / optimisticComparisons.length) * 10000) / 100
@@ -135,24 +166,27 @@ class SyncRepository {
       const rawMode = (row.sync_mode || "server").toLowerCase();
       const mode = rawMode.includes("optimistic") ? "optimistic" : "server";
       if (!acc[mode]) {
-        acc[mode] = { count: 0, latencyTotal: 0, reconciliations: 0, consistencyCount: 0, mismatches: 0 };
+        acc[mode] = { count: 0, latencyTotal: 0, reconciliations: 0, consistencyCount: 0, consistentCount: 0, mismatches: 0 };
       }
       acc[mode].count += 1;
       acc[mode].latencyTotal += Number(row.latency || 0);
-      if (mode === "optimistic" && hasScoreComparison(row)) {
+      if (hasAnswerComparison(row) && row.reconciliation_required) {
+        acc[mode].reconciliations += 1;
+      }
+      if (mode === "optimistic" && hasAnswerComparison(row)) {
         acc[mode].consistencyCount += 1;
-        if (Number(row.predicted_score) !== Number(row.server_score)) acc[mode].mismatches += 1;
-        if (row.reconciliation_required) acc[mode].reconciliations += 1;
+        if (!row.answer_match) acc[mode].mismatches += 1;
       }
       return acc;
     }, {
-      server: { count: 0, latencyTotal: 0, reconciliations: 0, consistencyCount: 0, mismatches: 0 },
-      optimistic: { count: 0, latencyTotal: 0, reconciliations: 0, consistencyCount: 0, mismatches: 0 }
+      server: { count: 0, latencyTotal: 0, reconciliations: 0, consistencyCount: 0, consistentCount: 0, mismatches: 0 },
+      optimistic: { count: 0, latencyTotal: 0, reconciliations: 0, consistencyCount: 0, consistentCount: 0, mismatches: 0 }
     });
 
     Object.keys(byMode).forEach((mode) => {
       const count = byMode[mode].count;
       byMode[mode].averageLatencyMs = count ? Math.round(byMode[mode].latencyTotal / count) : 0;
+      byMode[mode].consistentCount = byMode[mode].consistencyCount - byMode[mode].mismatches;
       byMode[mode].consistencyPct = mode === "optimistic" && byMode[mode].consistencyCount
         ? Math.round(((byMode[mode].consistencyCount - byMode[mode].mismatches) / byMode[mode].consistencyCount) * 10000) / 100
         : null;
@@ -170,6 +204,7 @@ class SyncRepository {
         optimisticCount: 0,
         optimisticLatencyTotal: 0,
         optimisticConsistencyCount: 0,
+        optimisticConsistentCount: 0,
         optimisticMismatches: 0,
         optimisticReconciliations: 0,
         totalDelayCount: 0
@@ -191,14 +226,18 @@ class SyncRepository {
         if (isOpt) {
           byDelay[bucket].optimisticCount += 1;
           byDelay[bucket].optimisticLatencyTotal += Number(row.latency || 0);
-          if (hasScoreComparison(row)) {
+          if (hasAnswerComparison(row)) {
             byDelay[bucket].optimisticConsistencyCount += 1;
-            if (Number(row.predicted_score) !== Number(row.server_score)) byDelay[bucket].optimisticMismatches += 1;
+            if (row.answer_match) byDelay[bucket].optimisticConsistentCount += 1;
+            else byDelay[bucket].optimisticMismatches += 1;
             if (row.reconciliation_required) byDelay[bucket].optimisticReconciliations += 1;
           }
         } else {
           byDelay[bucket].serverCount += 1;
           byDelay[bucket].serverLatencyTotal += Number(row.latency || 0);
+          if (hasAnswerComparison(row) && row.reconciliation_required) {
+            byDelay[bucket].serverReconciliations += 1;
+          }
         }
       }
     });
@@ -217,6 +256,7 @@ class SyncRepository {
           ? Math.round(((item.optimisticConsistencyCount - item.optimisticMismatches) / item.optimisticConsistencyCount) * 10000) / 100
           : null,
         optimisticComparisonCount: item.optimisticConsistencyCount,
+        optimisticConsistentCount: item.optimisticConsistentCount,
         serverReconciliations: item.serverReconciliations,
         optimisticReconciliations: item.optimisticReconciliations,
         sampleCount: item.totalDelayCount
