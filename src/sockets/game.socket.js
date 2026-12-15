@@ -386,6 +386,7 @@ class GameSocketHandler {
       if (reconciliationRequired) {
         socket.emit("score_reconciled", {
           playerId: player.id,
+          questionId: question.id,
           username: player.username,
           predictedScore,
           serverScore,
@@ -395,6 +396,7 @@ class GameSocketHandler {
         });
         this.io.to(roomCode).emit("sync-reconciliation", {
           playerId: player.id,
+          questionId: question.id,
           username: player.username,
           serverScore,
           predictedScore,
@@ -402,7 +404,14 @@ class GameSocketHandler {
         });
       }
 
-      roomState.answerResults.set(answerKey, { playerId: player.id, selectedOption: selectedAnswer, isCorrect, pointsAwarded, responseTime, revealedCorrectAnswer: null });
+      roomState.answerResults.set(answerKey, {
+        playerId: player.id,
+        selectedOption: selectedAnswer,
+        isCorrect,
+        pointsAwarded,
+        responseTime,
+        revealedCorrectAnswer: question.correct_answer
+      });
       socket.emit("answerResult", roomState.answerResults.get(answerKey));
       await this.broadcastLeaderboard(roomCode);
       const { count } = await supabaseAdmin.from("room_players").select("id", { count: "exact", head: true }).eq("room_id", roomState.id);
